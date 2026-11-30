@@ -342,7 +342,7 @@ class Standard
 
 				// @phpstan-ignore argument.type
 				$addr = $this->address( $item );
-				$context->locale()->setLanguageId( $addr->getLanguageId() );
+				$context->locale()->setLanguageId( $addr->getLanguageId() ?: $item->locale()->getLanguageId() );
 
 				// @phpstan-ignore argument.type
 				$list = $sites->get( $item->getSiteId(), map() );
