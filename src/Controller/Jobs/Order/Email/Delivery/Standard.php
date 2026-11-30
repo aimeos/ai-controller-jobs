@@ -365,7 +365,7 @@ class Standard
 		$address = $this->address( $order );
 
 		$context = $this->context();
-		$context->locale()->setLanguageId( $address->getLanguageId() );
+		$context->locale()->setLanguageId( $address->getLanguageId() ?: $order->locale()->getLanguageId() );
 
 		$logo = $this->call( 'mailLogo', $logoPath );
 		$msg = $this->call( 'mailTo', $address );

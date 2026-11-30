@@ -159,9 +159,12 @@ class StandardTest extends \PHPUnit\Framework\TestCase
 		$addrItem = \Aimeos\MShop::create( $this->context, 'order/address' )->create()->setEmail( 'a@b.com' );
 		$orderItem = \Aimeos\MShop::create( $this->context, 'order' )->create( ['order.ctime' => '2000-01-01 00:00:00'] );
 
+		$orderItem->setLocale( ( clone $this->context->locale() )->setLanguageId( 'en' ) );
 		$orderItem->addAddress( $addrItem, 'payment' );
 
 		$this->access( 'send' )->invokeArgs( $object, [$orderItem] );
+
+		$this->assertEquals( 'en', $this->context->locale()->getLanguageId() );
 	}
 
 
