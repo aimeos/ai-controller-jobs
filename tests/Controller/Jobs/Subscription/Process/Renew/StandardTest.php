@@ -108,6 +108,43 @@ class StandardTest extends \PHPUnit\Framework\TestCase
 	}
 
 
+	public function testRunLock()
+	{
+		$this->context->config()->set( 'controller/jobs/subscription/process/renew/use-coupons', true );
+
+		$managerStub = $this->getMockBuilder( '\\Aimeos\\MShop\\Subscription\\Manager\\Standard' )
+			->setConstructorArgs( [$this->context] )
+			->onlyMethods( ['iterate', 'save'] )
+			->getMock();
+
+		$codeStub = $this->getMockBuilder( '\\Aimeos\\MShop\\Coupon\\Manager\\Code\\Standard' )
+			->setConstructorArgs( [$this->context] )
+			->onlyMethods( ['lock', 'type'] )
+			->getMock();
+
+		\Aimeos\MShop::inject( '\\Aimeos\\MShop\\Subscription\\Manager\\Standard', $managerStub );
+		\Aimeos\MShop::inject( '\\Aimeos\\MShop\\Coupon\\Manager\\Code\\Standard', $codeStub );
+
+		$object = $this->getMockBuilder( '\\Aimeos\\Controller\\Jobs\\Subscription\\Process\\Renew\\Standard' )
+			->setConstructorArgs( [$this->context, $this->aimeos] )
+			->onlyMethods( ['process'] )
+			->getMock();
+
+		$order = \Aimeos\MShop::create( $this->context, 'order' )->create()->off()->setCoupon( 'OPQR', [] );
+		$item = $managerStub->create( ['.orderitem' => $order] );
+
+		$managerStub->expects( $this->exactly( 2 ) )->method( 'iterate' )->willReturn( map( [$item] ), null );
+		$managerStub->expects( $this->once() )->method( 'save' );
+
+		$codeStub->expects( $this->once() )->method( 'lock' )->with( ['OPQR'] )->willReturnSelf();
+		$codeStub->method( 'type' )->willReturn( ['coupon', 'code'] );
+
+		$object->expects( $this->once() )->method( 'process' )->willReturn( $item );
+
+		$object->run();
+	}
+
+
 	public function testAddBasketAddresses()
 	{
 		$custId = \Aimeos\MShop::create( $this->context, 'customer' )->find( 'test@example.com' )->getId();
@@ -145,6 +182,18 @@ class StandardTest extends \PHPUnit\Framework\TestCase
 		$this->assertEquals( '537.00', $basket->getPrice()->getValue() );
 		$this->assertEquals( '30.00', $basket->getPrice()->getCosts() );
 		$this->assertEquals( '63.00', $basket->getPrice()->getRebate() );
+	}
+
+
+	public function testCodes()
+	{
+		$order = \Aimeos\MShop::create( $this->context, 'order' )->create()->off()->setCoupon( 'OPQR', [] );
+		$item = \Aimeos\MShop::create( $this->context, 'subscription' )->create( ['.orderitem' => $order] );
+
+		$this->assertEquals( [], $this->access( 'codes' )->invokeArgs( $this->object, [$item] ) );
+
+		$this->context->config()->set( 'controller/jobs/subscription/process/renew/use-coupons', true );
+		$this->assertEquals( ['OPQR'], $this->access( 'codes' )->invokeArgs( $this->object, [$item] ) );
 	}
 
 

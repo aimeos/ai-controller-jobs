@@ -163,6 +163,7 @@ class Standard
 
 		$processors = $this->getProcessors( $this->names() );
 		$manager = \Aimeos\MShop::create( $context, 'subscription' );
+		$codeManager = \Aimeos\MShop::create( $context, 'coupon/code' );
 
 		$search = $manager->filter( true )->add( 'subscription.datenext', '<=', $date )->slice( 0, $this->max() );
 		$search->add( $search->or( [
@@ -176,17 +177,25 @@ class Standard
 		{
 			foreach( $items as $item )
 			{
+				// @phpstan-ignore argument.type
+				$codes = $this->codes( $item );
+
+				$codeManager->begin();
 				$manager->begin();
 
 				try
 				{
+					// locks the coupon codes until the order is committed, must be first
+					$codeManager->lock( $codes );
 					// @phpstan-ignore argument.type
 					$manager->save( $this->process( $item, $processors ) );
 					$manager->commit();
+					$codeManager->commit();
 				}
 				catch( \Exception $e )
 				{
 					$manager->rollback();
+					$codeManager->rollback();
 
 					$str = 'Unable to renew subscription with ID "%1$s": %2$s';
 					// @phpstan-ignore argument.type
@@ -398,6 +407,22 @@ class Standard
 		catch( \Exception $e ) {} // Subscription without account
 
 		return $context;
+	}
+
+
+	/**
+	 * Returns the coupon codes which will be reused by the renewed order
+	 *
+	 * @param \Aimeos\MShop\Subscription\Item\Iface $subscription Subscription item with associated order
+	 * @return string[] List of coupon codes
+	 */
+	protected function codes( \Aimeos\MShop\Subscription\Item\Iface $subscription ) : array
+	{
+		if( !$this->context()->config()->get( 'controller/jobs/subscription/process/renew/use-coupons', false ) ) {
+			return [];
+		}
+
+		return $subscription->getOrderItem()?->getCoupons()->keys()->map( fn( $code ) => (string) $code )->all() ?? [];
 	}
 
 
