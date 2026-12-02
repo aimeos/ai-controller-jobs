@@ -209,11 +209,11 @@ class Standard
 	 * assignments to products which are not referenced any more are removed.
 	 *
 	 * @param string $catid Unique ID of the category
-	 * @param \DomElement[]|null $nodes List of "productitem" nodes or NULL to keep the assignments
+	 * @param array[]|null $products List of "productitem" attributes or NULL to keep the assignments
 	 */
-	protected function assign( string $catid, ?array $nodes ) : void
+	protected function assign( string $catid, ?array $products ) : void
 	{
-		if( $nodes === null ) {
+		if( $products === null ) {
 			return;
 		}
 
@@ -228,21 +228,21 @@ class Standard
 
 		$obsolete = $items;
 
-		foreach( array_chunk( $nodes, 100 ) as $chunk )
+		foreach( array_chunk( $products, 100 ) as $chunk )
 		{
 			$codes = $listItems = [];
 
-			foreach( $chunk as $node ) {
-				$codes[] = \Aimeos\Base\Str::decode( $node->attributes->getNamedItem( 'ref' )?->nodeValue );
+			foreach( $chunk as $attrs ) {
+				$codes[] = $attrs['ref'];
 			}
 
 			$filter = $manager->filter()->add( ['product.code' => $codes] )->slice( 0, count( $codes ) );
 			$ids = $manager->search( $filter )->col( 'product.id', 'product.code' );
 
-			foreach( $chunk as $node )
+			foreach( $chunk as $attrs )
 			{
 				$list = [];
-				$code = \Aimeos\Base\Str::decode( $node->attributes->getNamedItem( 'ref' )?->nodeValue );
+				$code = $attrs['ref'];
 
 				if( ( $prodid = $ids->get( $code ) ) === null )
 				{
@@ -251,13 +251,13 @@ class Standard
 					continue;
 				}
 
-				$type = $node->attributes->getNamedItem( 'lists.type' )?->nodeValue ?: 'default';
+				$type = ( $attrs['lists.type'] ?? '' ) ?: 'default';
 				$key = $prodid . '|' . $type;
 				$listItem = $items[$key] ?? $listManager->create();
 				unset( $obsolete[$key] );
 
-				foreach( $node->attributes as $name => $attr ) {
-					$list['product.' . $name] = \Aimeos\Base\Str::decode( $attr->nodeValue );
+				foreach( $attrs as $name => $value ) {
+					$list['product.' . $name] = $value;
 				}
 
 				$list['product.lists.config'] = json_decode( $list['product.lists.config'] ?? '[]', true ) ?: [];
@@ -629,7 +629,7 @@ class Standard
 	 * Removes the referenced products from the category node and returns them
 	 *
 	 * @param \DomElement $node DOM node of "catalogitem" element
-	 * @return \DomElement[]|null List of "productitem" nodes or NULL if the products aren't part of the node
+	 * @return array[]|null List of "productitem" attributes or NULL if the products aren't part of the node
 	 */
 	protected function products( \DomElement $node ) : ?array
 	{
@@ -651,9 +651,17 @@ class Standard
 
 				foreach( $domain->childNodes as $child )
 				{
-					if( $child->nodeName === 'productitem' && $child->attributes->getNamedItem( 'ref' ) ) {
-						$list[] = $child;
+					if( $child->nodeName !== 'productitem' || !$child->attributes->getNamedItem( 'ref' ) ) {
+						continue;
 					}
+
+					$attrs = [];
+
+					foreach( $child->attributes as $name => $attr ) {
+						$attrs[$name] = \Aimeos\Base\Str::decode( $attr->nodeValue );
+					}
+
+					$list[] = $attrs;
 				}
 
 				$tag->removeChild( $domain );
