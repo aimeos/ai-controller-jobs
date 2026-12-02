@@ -107,4 +107,16 @@ class StandardTest extends \PHPUnit\Framework\TestCase
 		], $assigned );
 		$this->assertEquals( 'Test sub-category 3-1', $tree->getChild( 0 )->getChild( 0 )->getLabel() );
 	}
+
+
+	public function testLinks()
+	{
+		$catId = \Aimeos\MShop::create( $this->context, 'catalog' )->find( 'internet' )->getId();
+
+		$method = new \ReflectionMethod( $this->object, 'links' );
+		$method->setAccessible( true );
+		$result = $method->invokeArgs( $this->object, [[$catId]] );
+
+		$this->assertGreaterThan( 0, count( $result ) );
+	}
 }

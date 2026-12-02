@@ -484,7 +484,7 @@ class Standard
 		if( !isset( $this->listTypes ) )
 		{
 			$typeManager = \Aimeos\MShop::create( $context, 'product/lists/type' );
-			$filter = $typeManager->filter()->add( ['product.lists.type.domain' => 'catalog'] )->slice( 0, 10000 );
+			$filter = $typeManager->filter()->slice( 0, 10000 );
 			$this->listTypes = $typeManager->search( $filter )->getCode()->all();
 		}
 
