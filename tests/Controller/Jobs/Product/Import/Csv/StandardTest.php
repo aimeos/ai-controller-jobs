@@ -176,12 +176,14 @@ class StandardTest extends \PHPUnit\Framework\TestCase
 		$manager = \Aimeos\MShop::create( $this->context, 'product' );
 		$manager->save( $manager->create( ['product.code' => 'job_csv_noindex', 'product.label' => 'Old', 'product.status' => 0] ) );
 
-		// products must be looked up in the database, not in the search index (e.g. Solr)
+		// products must be looked up in the database, not in the search index (e.g. Solr), and aren't indexed
 		$stub = $this->getMockBuilder( '\\Aimeos\\MShop\\Index\\Manager\\Standard' )
 			->setConstructorArgs( [$this->context] )
-			->onlyMethods( ['search'] )
+			->onlyMethods( ['rebuild', 'save', 'search'] )
 			->getMock();
 
+		$stub->expects( $this->never() )->method( 'rebuild' );
+		$stub->expects( $this->never() )->method( 'save' );
 		$stub->expects( $this->never() )->method( 'search' );
 		\Aimeos\MShop::inject( '\\Aimeos\\MShop\\Index\\Manager\\Standard', $stub );
 
@@ -263,17 +265,27 @@ class StandardTest extends \PHPUnit\Framework\TestCase
 
 	public function testRunCleanup()
 	{
-		$stub = $this->getMockBuilder( '\\Aimeos\\MShop\\Index\\Manager\\Standard' )
+		$stub = $this->getMockBuilder( '\\Aimeos\\MShop\\Product\\Manager\\Standard' )
 			->setConstructorArgs( [$this->context] )
-			->onlyMethods( ['save', 'search', 'type'] )
+			->onlyMethods( ['save', 'type'] )
 			->getMock();
 
 		$stub->expects( $this->exactly( 1 ) )->method( 'save' );
-		$stub->expects( $this->never() )->method( 'search' );
 		$stub->method( 'type' )->willReturn( ['product'] );
 		$stub = new \Aimeos\MShop\Common\Manager\Decorator\Lists( $stub, $this->context );
 
-		\Aimeos\MShop::inject( '\\Aimeos\\MShop\\Index\\Manager\\Standard', $stub );
+		\Aimeos\MShop::inject( '\\Aimeos\\MShop\\Product\\Manager\\Standard', $stub );
+
+		$index = $this->getMockBuilder( '\\Aimeos\\MShop\\Index\\Manager\\Standard' )
+			->setConstructorArgs( [$this->context] )
+			->onlyMethods( ['rebuild', 'save', 'search'] )
+			->getMock();
+
+		$index->expects( $this->never() )->method( 'rebuild' );
+		$index->expects( $this->never() )->method( 'save' );
+		$index->expects( $this->never() )->method( 'search' );
+
+		\Aimeos\MShop::inject( '\\Aimeos\\MShop\\Index\\Manager\\Standard', $index );
 
 		$result = $this->access( 'cleanup' )->invokeArgs( $this->object, [date( 'Y-m-d H:i:s' )] );
 
