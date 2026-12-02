@@ -344,7 +344,7 @@ class Standard
 	protected function importNodes( array $nodes ) : void
 	{
 		$context = $this->context();
-		$manager = \Aimeos\MShop::create( $context, 'index' );
+		$manager = \Aimeos\MShop::create( $context, 'product' );
 
 		try
 		{
@@ -528,7 +528,7 @@ class Standard
 	{
 		$replace = $this->replace();
 		$map = $replace ? map() : $this->products( $nodes );
-		$manager = \Aimeos\MShop::create( $this->context(), 'index' );
+		$manager = \Aimeos\MShop::create( $this->context(), 'product' );
 
 		foreach( $nodes as $node )
 		{

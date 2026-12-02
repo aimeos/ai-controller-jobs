@@ -41,6 +41,7 @@
 			<lists>
 				<product>
 					<productitem ref="CNC" lists.type="default" />
+					<productitem ref="CNC" lists.type="default" lists.position="1" />
 				</product>
 			</lists>
 		</catalogitem>
