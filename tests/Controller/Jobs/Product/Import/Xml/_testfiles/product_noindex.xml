@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no" ?>
+
+<products>
+	<productitem ref="unittest-xml-noindex">
+		<product.type><![CDATA[default]]></product.type>
+		<product.code><![CDATA[unittest-xml-noindex]]></product.code>
+		<product.label><![CDATA[Updated product]]></product.label>
+		<product.status><![CDATA[1]]></product.status>
+	</productitem>
+</products>

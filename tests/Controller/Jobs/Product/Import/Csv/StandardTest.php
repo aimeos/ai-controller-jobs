@@ -171,6 +171,41 @@ class StandardTest extends \PHPUnit\Framework\TestCase
 	}
 
 
+	public function testRunNotIndexed()
+	{
+		$manager = \Aimeos\MShop::create( $this->context, 'product' );
+		$manager->save( $manager->create( ['product.code' => 'job_csv_noindex', 'product.label' => 'Old', 'product.status' => 0] ) );
+
+		// products must be looked up in the database, not in the search index (e.g. Solr)
+		$stub = $this->getMockBuilder( '\\Aimeos\\MShop\\Index\\Manager\\Standard' )
+			->setConstructorArgs( [$this->context] )
+			->onlyMethods( ['search'] )
+			->getMock();
+
+		$stub->expects( $this->never() )->method( 'search' );
+		\Aimeos\MShop::inject( '\\Aimeos\\MShop\\Index\\Manager\\Standard', $stub );
+
+		$config = $this->context->config();
+		$config->set( 'controller/jobs/product/import/csv/location', 'product/noindex' );
+		$config->set( 'controller/jobs/product/import/csv/mapping', ['item' => [
+			0 => 'product.code', 1 => 'product.label', 2 => 'product.type', 3 => 'product.status'
+		]] );
+
+		$fs = $this->context->fs( 'fs-import' );
+		$fs->has( 'product/noindex' ) ?: $fs->mkdir( 'product/noindex' );
+		$fs->write( 'product/noindex/unittest/products.csv', "code,label,type,status\njob_csv_noindex,Updated product,default,1\n" );
+
+		$this->object->run();
+
+		$items = $manager->search( $manager->filter()->add( ['product.code' => 'job_csv_noindex'] ) );
+		$manager->delete( $items );
+
+		$this->assertEquals( 1, count( $items ) );
+		$this->assertEquals( 'Updated product', $items->first()->getLabel() );
+		$this->assertEquals( 1, $items->first()->getStatus() );
+	}
+
+
 	public function testRunPosition()
 	{
 		$prodcodes = array( 'job_csv_test', 'job_csv_test2' );
@@ -230,10 +265,11 @@ class StandardTest extends \PHPUnit\Framework\TestCase
 	{
 		$stub = $this->getMockBuilder( '\\Aimeos\\MShop\\Index\\Manager\\Standard' )
 			->setConstructorArgs( [$this->context] )
-			->onlyMethods( ['save', 'type'] )
+			->onlyMethods( ['save', 'search', 'type'] )
 			->getMock();
 
 		$stub->expects( $this->exactly( 1 ) )->method( 'save' );
+		$stub->expects( $this->never() )->method( 'search' );
 		$stub->method( 'type' )->willReturn( ['product'] );
 		$stub = new \Aimeos\MShop\Common\Manager\Decorator\Lists( $stub, $this->context );
 

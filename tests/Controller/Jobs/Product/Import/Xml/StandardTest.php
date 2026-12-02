@@ -90,4 +90,31 @@ class StandardTest extends \PHPUnit\Framework\TestCase
 		$this->assertEquals( 1, count( $item->getRefItems( 'price' )->first()->getListItems( 'attribute' ) ) );
 		$this->assertEquals( 1, count( $item->getRefItems( 'text' )->first()->getListItems( 'attribute' ) ) );
 	}
+
+
+	public function testRunNotIndexed()
+	{
+		$manager = \Aimeos\MShop::create( $this->context, 'product' );
+		$manager->save( $manager->create( ['product.code' => 'unittest-xml-noindex', 'product.label' => 'Old', 'product.status' => 0] ) );
+
+		// products must be looked up in the database, not in the search index (e.g. Solr)
+		$stub = $this->getMockBuilder( '\\Aimeos\\MShop\\Index\\Manager\\Standard' )
+			->setConstructorArgs( [$this->context] )
+			->onlyMethods( ['search'] )
+			->getMock();
+
+		$stub->expects( $this->never() )->method( 'search' );
+		\Aimeos\MShop::inject( '\\Aimeos\\MShop\\Index\\Manager\\Standard', $stub );
+
+		$this->context->fs( 'fs-import' )->writef( 'product/unittest/product_noindex.xml', __DIR__ . '/_testfiles/product_noindex.xml' );
+
+		$this->object->run();
+
+		$items = $manager->search( $manager->filter()->add( ['product.code' => 'unittest-xml-noindex'] ) );
+		$manager->delete( $items );
+
+		$this->assertEquals( 1, count( $items ) );
+		$this->assertEquals( 'Updated product', $items->first()->getLabel() );
+		$this->assertEquals( 1, $items->first()->getStatus() );
+	}
 }

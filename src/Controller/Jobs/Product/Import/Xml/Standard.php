@@ -467,7 +467,7 @@ class Standard
 			}
 		}
 
-		$manager = \Aimeos\MShop::create( $this->context(), 'index' );
+		$manager = \Aimeos\MShop::create( $this->context(), 'product' );
 		$filter = $manager->filter()->slice( 0, count( $codes ) )->add( ['product.code' => array_keys( $codes )] );
 
 		return $manager->search( $filter, $this->domains() )->col( null, 'product.code' );
