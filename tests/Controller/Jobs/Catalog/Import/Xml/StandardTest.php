@@ -68,18 +68,43 @@ class StandardTest extends \PHPUnit\Framework\TestCase
 
 	public function testRun()
 	{
+		$listManager = \Aimeos\MShop::create( $this->context, 'product/lists' );
+		$filter = $listManager->filter()->add( ['product.lists.domain' => 'catalog'] )->slice( 0, 0x7fffffff );
+		$listIds = $listManager->search( $filter )->keys();
+
 		$this->object->run();
 
 		$manager = \Aimeos\MShop::create( $this->context, 'catalog' );
 		$tree = $manager->getTree( $manager->find( 'unittest-xml' )->getId(), ['media', 'product', 'text'] );
+		$listItems = $listManager->search( $filter )->except( $listIds );
+		$categories = $tree->toList();
+
 		$manager->delete( $tree->getId() );
+		$listManager->delete( $listItems );
+
+		$productManager = \Aimeos\MShop::create( $this->context, 'product' );
+		$filter = $productManager->filter()->add( ['product.id' => $listItems->getParentId()->unique()->all()] );
+		$products = $productManager->search( $filter );
+		$assigned = [];
+
+		foreach( $listItems as $listItem ) {
+			$assigned[$categories[$listItem->getRefId()]?->getCode()][] = $products[$listItem->getParentId()]->getCode();
+		}
+
+		ksort( $assigned );
+		$assigned = array_map( fn( $codes ) => map( $codes )->sort()->values()->all(), $assigned );
 
 		$this->assertEquals( 'Test catalog', $tree->getLabel() );
 		$this->assertEquals( ['css' => 'new'], $tree->getConfig() );
 		$this->assertEquals( 2, count( $tree->getChildren() ) );
 		$this->assertEquals( 1, count( $tree->getRefItems( 'text', null, null, false ) ) );
 		$this->assertEquals( 'Test sub-category 3', $tree->getChild( 0 )->getLabel() );
-		$this->assertEquals( 2, count( $tree->getChild( 0 )->getRefItems( 'product' ) ) );
+		$this->assertEquals( 0, count( $tree->getChild( 0 )->getRefItems( 'product' ) ) );
+		$this->assertEquals( [
+			'unittest-xml' => ['CNC'],
+			'unittest-xml-2-2' => ['CNC'],
+			'unittest-xml-2-3' => ['CNC', 'CNE'],
+		], $assigned );
 		$this->assertEquals( 'Test sub-category 3-1', $tree->getChild( 0 )->getChild( 0 )->getLabel() );
 	}
 }

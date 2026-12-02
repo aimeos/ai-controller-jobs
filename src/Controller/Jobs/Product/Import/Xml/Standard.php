@@ -343,7 +343,7 @@ class Standard
 	{
 		$replace = $this->replace();
 		$map = $replace ? map() : $this->products( $nodes );
-		$manager = \Aimeos\MShop::create( $this->context(), 'index' );
+		$manager = \Aimeos\MShop::create( $this->context(), 'product' );
 
 		foreach( $nodes as $node )
 		{

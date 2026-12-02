@@ -97,12 +97,14 @@ class StandardTest extends \PHPUnit\Framework\TestCase
 		$manager = \Aimeos\MShop::create( $this->context, 'product' );
 		$manager->save( $manager->create( ['product.code' => 'unittest-xml-noindex', 'product.label' => 'Old', 'product.status' => 0] ) );
 
-		// products must be looked up in the database, not in the search index (e.g. Solr)
+		// products must be looked up in the database, not in the search index (e.g. Solr), and aren't indexed
 		$stub = $this->getMockBuilder( '\\Aimeos\\MShop\\Index\\Manager\\Standard' )
 			->setConstructorArgs( [$this->context] )
-			->onlyMethods( ['search'] )
+			->onlyMethods( ['rebuild', 'save', 'search'] )
 			->getMock();
 
+		$stub->expects( $this->never() )->method( 'rebuild' );
+		$stub->expects( $this->never() )->method( 'save' );
 		$stub->expects( $this->never() )->method( 'search' );
 		\Aimeos\MShop::inject( '\\Aimeos\\MShop\\Index\\Manager\\Standard', $stub );
 

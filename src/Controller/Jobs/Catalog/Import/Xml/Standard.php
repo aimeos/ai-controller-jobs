@@ -132,6 +132,9 @@ class Standard
 	use \Aimeos\Controller\Jobs\Common\Import\Xml\Traits;
 
 
+	private ?array $listTypes = null;
+
+
 	/**
 	 * Returns the localized name of the job.
 	 *
@@ -195,6 +198,80 @@ class Standard
 			$this->mail( 'Catalog XML import error', $e->getMessage() . "\n" . $e->getTraceAsString() );
 			throw $e;
 		}
+	}
+
+
+	/**
+	 * Assigns the category to the referenced products
+	 *
+	 * Categories are assigned to products as product list items of the "catalog"
+	 * domain because only those are used by the index and the frontend. Existing
+	 * assignments to products which are not referenced any more are removed.
+	 *
+	 * @param string $catid Unique ID of the category
+	 * @param \DomElement[]|null $nodes List of "productitem" nodes or NULL to keep the assignments
+	 */
+	protected function assign( string $catid, ?array $nodes ) : void
+	{
+		if( $nodes === null ) {
+			return;
+		}
+
+		$context = $this->context();
+		$manager = \Aimeos\MShop::create( $context, 'product' );
+		$listManager = \Aimeos\MShop::create( $context, 'product/lists' );
+		$items = [];
+
+		foreach( $this->links( [$catid] ) as $listItem ) {
+			$items[$listItem->getParentId() . '|' . $listItem->getType()] = $listItem;
+		}
+
+		$obsolete = $items;
+
+		foreach( array_chunk( $nodes, 100 ) as $chunk )
+		{
+			$codes = $listItems = [];
+
+			foreach( $chunk as $node ) {
+				$codes[] = \Aimeos\Base\Str::decode( $node->attributes->getNamedItem( 'ref' )?->nodeValue );
+			}
+
+			$filter = $manager->filter()->add( ['product.code' => $codes] )->slice( 0, count( $codes ) );
+			$ids = $manager->search( $filter )->col( 'product.id', 'product.code' );
+
+			foreach( $chunk as $node )
+			{
+				$list = [];
+				$code = \Aimeos\Base\Str::decode( $node->attributes->getNamedItem( 'ref' )?->nodeValue );
+
+				if( ( $prodid = $ids->get( $code ) ) === null )
+				{
+					$msg = sprintf( 'Product with code "%1$s" not found for category with ID "%2$s"', $code, $catid );
+					$context->logger()->warning( $msg, 'import/xml/catalog' );
+					continue;
+				}
+
+				$type = $node->attributes->getNamedItem( 'lists.type' )?->nodeValue ?: 'default';
+				$key = $prodid . '|' . $type;
+				$listItem = $items[$key] ?? $listManager->create();
+				unset( $obsolete[$key] );
+
+				foreach( $node->attributes as $name => $attr ) {
+					$list['product.' . $name] = \Aimeos\Base\Str::decode( $attr->nodeValue );
+				}
+
+				$list['product.lists.config'] = json_decode( $list['product.lists.config'] ?? '[]', true ) ?: [];
+				$list['product.lists.type'] = $type;
+
+				// products referenced twice update the same list item
+				$items[$key] = $listItems[$key] = $listItem->fromArray( $list )->setParentId( $prodid )->setDomain( 'catalog' )->setRefId( $catid );
+				$this->addType( 'product/lists/type', 'catalog', $type );
+			}
+
+			$listManager->save( array_values( $listItems ) );
+		}
+
+		$listManager->delete( array_values( $obsolete ) );
 	}
 
 
@@ -311,31 +388,38 @@ class Standard
 	protected function importNode( \DomElement $node, array $domains, ?string $parentid, array &$map ) : string
 	{
 		$manager = \Aimeos\MShop::create( $this->context(), 'catalog' );
+		$item = null;
+		$products = $this->products( $node );
 
 		if( ( $attr = $node->attributes->getNamedItem( 'ref' ) ) !== null )
 		{
-			try
-			{
+			try {
 				$item = $manager->find( $attr->nodeValue, $domains );
-				$manager->move( $item->getId(), $item->getParentId(), $parentid );
-
-				$item = $this->process( $item, $node );
-				$currentid = $manager->save( $item )->getId();
-				unset( $item );
-
-				$tree = $manager->getTree( $currentid, [], \Aimeos\MW\Tree\Manager\Base::LEVEL_LIST );
-
-				foreach( $tree->getChildren() as $child ) {
-					$map[$child->getCode()] = $child->getId();
-				}
-
-				return $currentid;
-			}
-			catch( \Aimeos\MShop\Exception $e ) {} // not found, create new
+			} catch( \Aimeos\MShop\Exception $e ) {} // not found, create new
 		}
 
-		$item = $this->process( $manager->create(), $node );
-		return $manager->insert( $item, $parentid )->getId();
+		if( $item )
+		{
+			$manager->move( $item->getId(), $item->getParentId(), $parentid );
+
+			$item = $this->process( $item, $node );
+			$currentid = (string) $manager->save( $item )->getId();
+			unset( $item );
+
+			$tree = $manager->getTree( $currentid, [], \Aimeos\MW\Tree\Manager\Base::LEVEL_LIST );
+
+			foreach( $tree->getChildren() as $child ) {
+				$map[$child->getCode()] = $child->getId();
+			}
+		}
+		else
+		{
+			$item = $this->process( $manager->create(), $node );
+			$currentid = (string) $manager->insert( $item, $parentid )->getId();
+		}
+
+		$this->assign( $currentid, $products );
+		return $currentid;
 	}
 
 
@@ -357,7 +441,8 @@ class Standard
 		{
 			if( $xml->nodeType === \XMLReader::ELEMENT && $xml->name === 'catalogitem' )
 			{
-				if( ( $node = $xml->expand() ) === false )
+				// expand into a document because nodes without one are read-only
+				if( ( $node = $xml->expand( new \DOMDocument() ) ) === false )
 				{
 					$msg = sprintf( 'Expanding "%1$s" node failed', 'catalogitem' );
 					throw new \Aimeos\Controller\Jobs\Exception( $msg );
@@ -377,10 +462,45 @@ class Standard
 			}
 			elseif( $xml->nodeType === \XMLReader::END_ELEMENT && $xml->name === 'catalog' )
 			{
-				\Aimeos\MShop::create( $this->context(), 'catalog' )->delete( $map );
+				$this->remove( $map );
 				break;
 			}
 		}
+	}
+
+
+	/**
+	 * Returns the product list items which assign the products to the given categories
+	 *
+	 * @param array $catIds List of category IDs
+	 * @return \Aimeos\Map List of product list items implementing \Aimeos\MShop\Common\Item\Lists\Iface
+	 */
+	protected function links( array $catIds ) : \Aimeos\Map
+	{
+		$context = $this->context();
+		$manager = \Aimeos\MShop::create( $context, 'product/lists' );
+		$keys = [];
+
+		if( !isset( $this->listTypes ) )
+		{
+			$typeManager = \Aimeos\MShop::create( $context, 'product/lists/type' );
+			$filter = $typeManager->filter()->add( ['product.lists.type.domain' => 'catalog'] )->slice( 0, 10000 );
+			$this->listTypes = $typeManager->search( $filter )->getCode()->all();
+		}
+
+		// types used in the import aren't stored before the end
+		$types = array_unique( array_merge( $this->listTypes, $this->typeMap['product/lists/type']['catalog'] ?? [] ) );
+
+		// the list key is indexed while the reference ID isn't
+		foreach( $catIds as $catId )
+		{
+			foreach( $types as $type ) {
+				$keys[] = 'catalog|' . $type . '|' . $catId;
+			}
+		}
+
+		$filter = $manager->filter()->add( ['product.lists.key' => $keys] )->slice( 0, 0x7fffffff );
+		return $manager->search( $filter );
 	}
 
 
@@ -446,5 +566,70 @@ class Standard
 		}
 
 		return $item;
+	}
+
+
+	/**
+	 * Deletes the categories including their sub-categories and the product assignments
+	 *
+	 * @param array $ids List of category IDs
+	 */
+	protected function remove( array $ids ) : void
+	{
+		if( empty( $ids ) ) {
+			return;
+		}
+
+		$catIds = [];
+		$manager = \Aimeos\MShop::create( $this->context(), 'catalog' );
+
+		foreach( $ids as $id ) {
+			$catIds = array_merge( $catIds, $manager->getTree( (string) $id, [] )->toList()->keys()->all() );
+		}
+
+		$manager->delete( $ids );
+
+		foreach( array_chunk( $catIds, 100 ) as $chunk ) {
+			\Aimeos\MShop::create( $this->context(), 'product/lists' )->delete( $this->links( $chunk ) );
+		}
+	}
+
+
+	/**
+	 * Removes the referenced products from the category node and returns them
+	 *
+	 * @param \DomElement $node DOM node of "catalogitem" element
+	 * @return \DomElement[]|null List of "productitem" nodes or NULL if the products aren't part of the node
+	 */
+	protected function products( \DomElement $node ) : ?array
+	{
+		$list = null;
+
+		foreach( $node->childNodes as $tag )
+		{
+			if( $tag->nodeName !== 'lists' ) {
+				continue;
+			}
+
+			foreach( iterator_to_array( $tag->childNodes ) as $domain )
+			{
+				if( $domain->nodeName !== 'product' ) {
+					continue;
+				}
+
+				$list ??= [];
+
+				foreach( $domain->childNodes as $child )
+				{
+					if( $child->nodeName === 'productitem' && $child->attributes->getNamedItem( 'ref' ) ) {
+						$list[] = $child;
+					}
+				}
+
+				$tag->removeChild( $domain );
+			}
+		}
+
+		return $list;
 	}
 }

@@ -302,7 +302,7 @@ class Standard
 		$articles = $products->filter( fn( $item ) => $item->getType() === 'select' )
 			->getRefItems( 'product', null, 'default' )->flat( 1 );
 
-		$manager = \Aimeos\MShop::create( $this->context(), 'index' );
+		$manager = \Aimeos\MShop::create( $this->context(), 'product' );
 
 		$manager->begin();
 		$manager->save( $products->merge( $articles )->setStatus( -2 ) );
@@ -483,7 +483,7 @@ class Standard
 		$items = [];
 		$errors = 0;
 		$context = $this->context();
-		$manager = \Aimeos\MShop::create( $context, 'index' );
+		$manager = \Aimeos\MShop::create( $context, 'product' );
 
 		foreach( $data as $code => $list )
 		{
