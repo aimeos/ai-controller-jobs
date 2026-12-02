@@ -109,6 +109,17 @@ class StandardTest extends \PHPUnit\Framework\TestCase
 	}
 
 
+	public function testLinks()
+	{
+		$catId = \Aimeos\MShop::create( $this->context, 'catalog' )->find( 'internet' )->getId();
+
+		$method = new \ReflectionMethod( $this->object, 'links' );
+		$result = $method->invokeArgs( $this->object, [[$catId]] );
+
+		$this->assertGreaterThan( 0, count( $result ) );
+	}
+
+
 	public function testRunDuplicate()
 	{
 		$this->context->fs( 'fs-import' )->writef( 'catalog/unittest/catalog_duplicate.xml', __DIR__ . '/_testfiles/catalog_duplicate.xml' );
