@@ -332,7 +332,7 @@ class Standard
 	protected function cleanup( string $datetime ) : int
 	{
 		$count = 0;
-		$manager = \Aimeos\MShop::create( $this->context(), 'index' );
+		$manager = \Aimeos\MShop::create( $this->context(), 'product' );
 
 		$filter = $manager->filter();
 		$filter->add( 'product.mtime', '<', $datetime );
@@ -408,7 +408,7 @@ class Standard
 	 */
 	protected function getProducts( array $codes, array $domains ) : \Aimeos\Map
 	{
-		$manager = \Aimeos\MShop::create( $this->context(), 'index' );
+		$manager = \Aimeos\MShop::create( $this->context(), 'product' );
 		$search = $manager->filter()->add( ['product.code' => $codes] )->slice( 0, count( $codes ) );
 
 		// @phpstan-ignore argument.type
