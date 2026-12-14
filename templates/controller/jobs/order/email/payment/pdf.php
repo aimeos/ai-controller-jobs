@@ -42,12 +42,13 @@ $this->pdf->setHeaderFunction( function( $pdf ) use ( $logo ) {
 	/* Add background image
 	$margin = $pdf->getBreakMargin();
 	$pdf->setAutoPageBreak( false, 0 );
-	$pdf->image( __DIR__ . '/pdf-background.png', 0, 0, $pdf->getPageWidth(), $pdf->getPageHeight(), 'PNG' );
+	$pdf->image( '@' . file_get_contents( __DIR__ . '/pdf-background.png' ), 0, 0, $pdf->getPageWidth(), $pdf->getPageHeight(), 'PNG' );
 	$pdf->setAutoPageBreak( true, $margin );
 	$pdf->setPageMark();
 	*/
 
-	$pdf->writeHtmlCell( 210, 20, 0, 0, '
+	$pdf->setXY( 0, 0 );
+	$pdf->writeHtmlCell( 210, 20, '', '', '
 		<div style="background-color: #103050; color: #ffffff; text-align: center; font-weight: bold">
 			<div style="font-size: 0px"> </div>
 			<img src="' . ( $logo ? '@' . base64_encode( $logo ) : '' ) . '" height="30">
@@ -58,7 +59,7 @@ $this->pdf->setHeaderFunction( function( $pdf ) use ( $logo ) {
 } );
 
 $this->pdf->setFooterFunction( function( $pdf ) {
-	$pdf->writeHtmlCell( 180, 22.5, 15, -22.5, '
+	$pdf->writeHtmlCell( 180, 22.5, 15, $pdf->getPageHeight() - 22.5, '
 		<table cellpadding="0.5" style="font-size: 8px">
 			<tr>
 				<td style="font-weight: bold">Example company</td>
@@ -82,7 +83,8 @@ $this->pdf->setFooterFunction( function( $pdf ) {
 			</tr>
 		</table>
 	' );
-	$pdf->writeHtmlCell( 210, 5, 0, -5, '
+	$pdf->setXY( 0, $pdf->getPageHeight() - 5 );
+	$pdf->writeHtmlCell( 210, 5, '', '', '
 		<div style="background-color: #103050; color: #ffffff; text-align: center; font-weight: bold; font-size: 10px">
 			example.com
 		</div>
@@ -106,7 +108,13 @@ $data = [
 	$this->summaryBasket->getCustomerReference(), // Notice to the customer (optional, max. 70 characters)
 ];
 
-$barcode = new TCPDF2DBarcode( join( "\n", $data ), 'QRCODE,M' );
+if( class_exists( '\TCPDF2DBarcode' ) ) { // TCPDF 6
+	$barcode = new \TCPDF2DBarcode( join( "\n", $data ), 'QRCODE,M' );
+	$qrcode = ['png' => $barcode->getBarcodePngData( 3, 3, [0, 0, 0] ), 'size' => $barcode->getBarcodeArray()['num_cols'] * 3];
+} else { // TCPDF 7+
+	$barcode = ( new \Com\Tecnick\Barcode\Barcode() )->getBarcodeObj( 'QRCODE,M', join( "\n", $data ), -3, -3, 'black' );
+	$qrcode = ['png' => $barcode->getPngData(), 'size' => $barcode->getArray()['width']];
+}
 
 
 ?>
@@ -180,7 +188,7 @@ $barcode = new TCPDF2DBarcode( join( "\n", $data ), 'QRCODE,M' );
 				</tr>
 				<tr>
 					<td colspan="2">
-						<img style="padding: 5px" src="@<?= base64_encode( $barcode->getBarcodePngData( 3, 3, [0, 0, 0] ) ) ?>" />
+						<img style="padding: 5px" src="@<?= base64_encode( $qrcode['png'] ) ?>" width="<?= $qrcode['size'] ?>" height="<?= $qrcode['size'] ?>" />
 					</td>
 				</tr>
 			</table>
