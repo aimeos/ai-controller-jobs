@@ -386,6 +386,13 @@ class Standard
 			return null;
 		}
 
+		// TCPDF 7+ doesn't ship fonts, use the bundled ones if the application doesn't provide its own
+		if( !defined( 'K_PATH_FONTS' ) && \Composer\InstalledVersions::isInstalled( 'tecnickcom/tcpdf' )
+			&& version_compare( (string) \Composer\InstalledVersions::getVersion( 'tecnickcom/tcpdf' ), '7', '>=' )
+		) {
+			define( 'K_PATH_FONTS', dirname( __DIR__, 6 ) . '/fonts/' );
+		}
+
 		$pdf = new class( PDF_PAGE_ORIENTATION, PDF_UNIT, PDF_PAGE_FORMAT, true, 'UTF-8', false ) extends \TCPDF {
 			private ?\Closure $headerFcn = null;
 			private ?\Closure $footerFcn = null;

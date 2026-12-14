@@ -16,7 +16,7 @@
 	"require": {
 		"php": "^8.0.11",
 		"aimeos/aimeos-core": "2025.10.*",
-		"tecnickcom/tcpdf": "^6.4.1"
+		"tecnickcom/tcpdf": "^6.4.1||^7.0"
 	},
 	"require-dev": {
 		"phpunit/phpunit": "~10.0||~11.0"
