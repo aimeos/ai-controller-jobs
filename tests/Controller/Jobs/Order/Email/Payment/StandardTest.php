@@ -129,6 +129,10 @@ class StandardTest extends \PHPUnit\Framework\TestCase
 
 	public function testSend()
 	{
+		if( !\Composer\InstalledVersions::isInstalled( 'tecnickcom/tcpdf' ) ) { // don't autoload TCPDF before the job defines K_PATH_FONTS
+			$this->markTestSkipped( 'TCPDF not available' );
+		}
+
 		$mailerStub = $this->getMockBuilder( '\\Aimeos\\Base\\Mail\\Manager\\None' )
 			->disableOriginalConstructor()
 			->getMock();

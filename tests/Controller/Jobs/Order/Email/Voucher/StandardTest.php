@@ -181,6 +181,10 @@ class StandardTest extends \PHPUnit\Framework\TestCase
 
 	public function testSend()
 	{
+		if( !\Composer\InstalledVersions::isInstalled( 'tecnickcom/tcpdf' ) ) { // don't autoload TCPDF before the job defines K_PATH_FONTS
+			$this->markTestSkipped( 'TCPDF not available' );
+		}
+
 		$address = \Aimeos\MShop::create( $this->context, 'order/address' )->create()->setEmail( 'a@b.com' );
 		$product = \Aimeos\MShop::create( $this->context, 'order/product' )->create()->setProductCode( 'voucher-test' );
 
