@@ -159,8 +159,7 @@ class Standard
 
 			$listItem = $listItem->setPosition( $pos++ )->fromArray( $list )->setConfig( $listConfig );
 
-			// @phpstan-ignore argument.type, argument.type
-			$label = mb_strcut( \Aimeos\MShop\Text\Markdown::text( trim( $this->val( $list, 'text.content', '' ) ) ), 0, 255 );
+			$label = mb_strcut( \Aimeos\MShop\Text\Markdown::text( $content ), 0, 255 );
 			$refItem = $refItem->setLabel( $label )->fromArray( $list );
 
 			// @phpstan-ignore argument.type, argument.type
